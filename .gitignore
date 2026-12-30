@@ -1,0 +1,17 @@
+# 打包產物
+*.zip
+*.crx
+*.pem
+
+# 系統檔
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 編輯器
+.vscode/
+.idea/
+*.swp
+
+# 日誌
+*.log

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <title>GIF 下載器</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="hd">
+    <div class="hd-row">
+      <h1>GIF 下載器</h1>
+      <span class="badge" id="countBadge">0</span>
+    </div>
+    <p class="sub" id="pageInfo">正在掃描目前頁面…</p>
+  </header>
+
+  <div class="types" id="types">
+    <button data-type="all" class="on">全部 <em id="nAll">0</em></button>
+    <button data-type="gif">GIF <em id="nGif">0</em></button>
+    <button data-type="video">影片 <em id="nVid">0</em></button>
+  </div>
+
+  <div class="bar">
+    <input id="q" type="search" placeholder="搜尋檔名或網址…" autocomplete="off">
+    <select id="sort" title="排序">
+      <option value="size">依檔案大小</option>
+      <option value="sizeAsc">小 → 大</option>
+      <option value="name">依檔名</option>
+      <option value="order">頁面順序</option>
+    </select>
+  </div>
+
+  <div class="tools">
+    <button id="rescan" class="ghost">重新掃描</button>
+    <button id="clear" class="ghost">清空紀錄</button>
+    <span class="spacer"></span>
+    <span class="hint" id="hint"></span>
+  </div>
+
+  <main id="list" class="grid">
+    <div class="empty">掃描中…</div>
+  </main>
+
+  <footer class="ft">
+    <button id="downloadAll" class="primary">全部下載</button>
+    <button id="copyAll" class="ghost">複製全部連結</button>
+  </footer>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

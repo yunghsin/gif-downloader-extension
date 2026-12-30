@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>GIF 下載器 — 測試頁</title>
+<style>
+  body { font: 14px/1.6 "Microsoft JhengHei UI", system-ui, sans-serif; margin: 0; padding: 28px; background: #12131a; color: #e6e8f0; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.lead { color: #9aa0ae; margin: 0 0 24px; font-size: 13px; }
+  section { margin-bottom: 26px; padding: 16px; background: #1b1d25; border: 1px solid #2b2f3a; border-radius: 12px; }
+  h2 { font-size: 13px; margin: 0 0 12px; color: #b9a7ff; font-weight: 600; letter-spacing: .3px; }
+  .row { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
+  img { max-width: 180px; border-radius: 8px; display: block; }
+  .bgbox { width: 180px; height: 120px; border-radius: 8px; background-size: cover; background-position: center; }
+  .note { font-size: 12px; color: #7d8496; }
+  code { background: #262932; padding: 1px 6px; border-radius: 4px; font-size: 12px; }
+</style>
+</head>
+<body>
+  <h1>GIF 下載器 — 測試頁</h1>
+  <p class="lead">載入擴充功能後，在這個頁面點工具列圖示，應該能抓到底下全部 4 種來源的 GIF（需連網）。</p>
+
+  <section>
+    <h2>1. 一般 &lt;img&gt;</h2>
+    <div class="row">
+      <img src="https://upload.wikimedia.org/wikipedia/commons/2/2c/Rotating_earth_%28large%29.gif" alt="earth">
+      <span class="note">應該被抓到：<code>Rotating_earth_(large).gif</code></span>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. 懶加載（data-src，尚未真的載入）</h2>
+    <div class="row">
+      <img alt="lazy" data-src="https://upload.wikimedia.org/wikipedia/commons/b/b1/Loading_icon.gif" width="180">
+      <span class="note">這個 img 沒有 src，只有 <code>data-src</code>；擴充功能仍應列出它。</span>
+    </div>
+  </section>
+
+  <section>
+    <h2>3. CSS background-image</h2>
+    <div class="row">
+      <div class="bgbox" style="background-image:url('https://upload.wikimedia.org/wikipedia/commons/2/2c/Rotating_earth_%28large%29.gif')"></div>
+      <span class="note">沒有 img 標籤，只能靠 computed style 抓到。</span>
+    </div>
+  </section>
+
+  <section>
+    <h2>4. 隱藏元素</h2>
+    <div class="row">
+      <img src="https://upload.wikimedia.org/wikipedia/commons/b/b1/Loading_icon.gif" style="display:none" alt="hidden">
+      <span class="note">display:none 的 GIF，頁面上看不到，但擴充功能仍會列出。</span>
+    </div>
+  </section>
+
+  <section>
+    <h2>5. 動態插入（點按鈕才出現）</h2>
+    <div class="row">
+      <button id="add" style="background:#7c5cff;border:none;color:#fff;padding:8px 14px;border-radius:8px;cursor:pointer;font:inherit">插入一個 GIF</button>
+      <span class="note">測試「重新掃描」是否能抓到後加入的元素。</span>
+    </div>
+    <div class="row" id="dyn" style="margin-top:14px"></div>
+  </section>
+
+<script>
+  document.getElementById('add').addEventListener('click', function () {
+    var img = document.createElement('img');
+    img.src = 'https://upload.wikimedia.org/wikipedia/commons/2/2c/Rotating_earth_%28large%29.gif?' + Date.now();
+    img.alt = 'dynamic';
+    document.getElementById('dyn').appendChild(img);
+  });
+</script>
+</body>
+</html>
