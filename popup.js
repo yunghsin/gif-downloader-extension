@@ -84,6 +84,51 @@ function extOf(it) {
 
 const FOLDER = { gif: '下載圖片', video: '下載圖片/影片' };
 
+// 改過的名字存在 storage.local，跨次開彈窗、跨瀏覽器重啟都還在
+const NAME_KEY = 'custom_names_v1';
+const NAME_LIMIT = 500;
+
+async function readNameMap() {
+  try {
+    const r = await chrome.storage.local.get(NAME_KEY);
+    const m = r && r[NAME_KEY];
+    return m && typeof m === 'object' ? m : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+async function writeName(url, name) {
+  if (!url) return;
+  try {
+    const map = await readNameMap();
+    if (name) map[url] = { n: name, ts: Date.now() };
+    else delete map[url];
+
+    const keys = Object.keys(map);
+    if (keys.length > NAME_LIMIT) {
+      keys.sort((a, b) => (map[a].ts || 0) - (map[b].ts || 0));
+      for (const k of keys.slice(0, keys.length - NAME_LIMIT)) delete map[k];
+    }
+    await chrome.storage.local.set({ [NAME_KEY]: map });
+  } catch (e) {}
+}
+
+async function applySavedNames(items) {
+  const map = await readNameMap();
+  if (!map || !Object.keys(map).length) return 0;
+  let hit = 0;
+  for (const it of items) {
+    const bare = it.url.split('#')[0];
+    const rec = map[it.url] || map[bare];
+    if (rec && rec.n) {
+      it.customName = rec.n;
+      hit++;
+    }
+  }
+  return hit;
+}
+
 function folderOf(it) {
   return it.type === 'video' ? FOLDER.video : FOLDER.gif;
 }
@@ -217,6 +262,7 @@ async function loadAll() {
   } catch (e) {}
 
   state.items = normalizeItems(state.frames, netItems);
+  await applySavedNames(state.items);
   render();
 }
 
@@ -476,11 +522,16 @@ function startRename(card, it) {
     card.classList.remove('editing');
     if (save) {
       const v = cleanName(inp.value);
-      if (v && v !== baseNameOf(it)) it.customName = v;
-      else delete it.customName;
+      if (v && v !== baseNameOf(it)) {
+        it.customName = v;
+        writeName(it.url, v);
+      } else {
+        delete it.customName;
+        writeName(it.url, '');
+      }
     }
     renderNameCell(card, it);
-    if (save) toast('檔名改為：' + displayNameOf(it) + extOf(it));
+    if (save) toast('檔名：' + displayNameOf(it) + extOf(it) + '（已記住）');
   };
 
   inp.addEventListener('keydown', (e) => {
@@ -509,19 +560,25 @@ async function copyText(text) {
 // ---------- 事件 ----------
 
 $('list').addEventListener('click', (ev) => {
-  const btn = ev.target.closest('button[data-act]');
-  if (!btn) return;
-  const card = btn.closest('.card');
-  const it = card ? state.view[Number(card.dataset.idx)] : null;
+  const card = ev.target.closest('.card');
+  if (!card) return;
+  const it = state.view[Number(card.dataset.idx)];
   if (!it) return;
 
-  const act = btn.dataset.act;
-  if (act === 'dl') downloadItem(it);
-  else if (act === 'rename') startRename(card, it);
-  else if (act === 'open') chrome.runtime.sendMessage({ type: 'openInTab', url: it.url });
-  else if (act === 'copy') {
-    copyText(it.url).then((ok) => toast(ok ? '已複製連結' : '複製失敗', !ok));
+  const btn = ev.target.closest('button[data-act]');
+  if (btn) {
+    const act = btn.dataset.act;
+    if (act === 'dl') downloadItem(it);
+    else if (act === 'rename') startRename(card, it);
+    else if (act === 'open') chrome.runtime.sendMessage({ type: 'openInTab', url: it.url });
+    else if (act === 'copy') {
+      copyText(it.url).then((ok) => toast(ok ? '已複製連結' : '複製失敗', !ok));
+    }
+    return;
   }
+
+  // 點縮圖也能改名
+  if (ev.target.closest('.thumb')) startRename(card, it);
 });
 
 // 捲動到底自動載入更多（避免一次渲染數百張圖拖垮彈窗）
