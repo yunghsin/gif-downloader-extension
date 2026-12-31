@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "GIF 下載器",
-  "version": "1.1.0",
-  "description": "抓出網頁上所有動圖與短影片（GIF / MP4 / WebM），含懶加載、CSS 背景、影音串流，支援預覽與批次下載。",
+  "version": "1.2.0",
+  "description": "抓出網頁上所有動圖與短影片（GIF / MP4 / WebM），含懶加載、CSS 背景、影音串流，支援預覽、自訂檔名與批次下載。",
   "permissions": [
     "downloads",
     "webRequest",

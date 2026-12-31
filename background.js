@@ -89,6 +89,11 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   chrome.storage.session.remove(KEY(tabId)).catch(() => {});
 });
 
+// 下載落點：GIF 放在「下載圖片」根目錄，影片歸到「下載圖片/影片」
+function folderOf(type) {
+  return type === 'video' ? '下載圖片/影片' : '下載圖片';
+}
+
 function sanitize(name) {
   return String(name || 'media')
     .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
@@ -116,8 +121,9 @@ function fileNameFrom(item, index) {
     base = 'media';
   }
   base = sanitize(base.replace(/\.[a-z0-9]{2,5}$/i, '')) || 'media';
-  const folder = item.type === 'video' ? '動圖下載/影片' : '動圖下載/GIF';
-  return `${folder}/${base}_${index}${extOf(item)}`;
+  const folder = folderOf(item.type);
+  const suffix = index ? `_${index}` : '';
+  return `${folder}/${base}${suffix}${extOf(item)}`;
 }
 
 async function getGifs(tabId) {

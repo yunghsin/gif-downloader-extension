@@ -13,7 +13,6 @@ const state = {
   view: [],
   shown: 0,
   type: 'all',
-  seq: 0,
   busy: false
 };
 
@@ -79,6 +78,38 @@ function extOf(it) {
   if (it.type !== 'video') return '.gif';
   const m = String(it.url || '').match(VIDEO_EXT);
   return m ? '.' + m[1].toLowerCase() : '.mp4';
+}
+
+// ---------- 檔名與下載路徑 ----------
+
+const FOLDER = { gif: '下載圖片', video: '下載圖片/影片' };
+
+function folderOf(it) {
+  return it.type === 'video' ? FOLDER.video : FOLDER.gif;
+}
+
+function cleanName(s) {
+  return String(s || '')
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80);
+}
+
+// 畫面上看到的檔名（不含副檔名）：有自訂名就優先
+function displayNameOf(it) {
+  const custom = cleanName(it.customName);
+  return custom || baseNameOf(it);
+}
+
+// 給使用者看的完整相對路徑，例如「下載圖片\cat.gif」
+function pathOf(it) {
+  return `${folderOf(it).replace(/\//g, '\\')}\\${displayNameOf(it)}${extOf(it)}`;
+}
+
+// 交給 chrome.downloads 的路徑（以 / 當目錄分隔）
+function downloadPathOf(it) {
+  return `${folderOf(it)}/${displayNameOf(it)}${extOf(it)}`;
 }
 
 function shorten(text, n) {
@@ -201,7 +232,7 @@ function currentView() {
 
   if (q) {
     list = list.filter((it) => {
-      const name = baseNameOf(it).toLowerCase();
+      const name = displayNameOf(it).toLowerCase();
       return name.includes(q) || it.url.toLowerCase().includes(q);
     });
   }
@@ -216,7 +247,7 @@ function currentView() {
 }
 
 function cardHtml(it, idx) {
-  const name = shorten(baseNameOf(it), 26);
+  const name = shorten(displayNameOf(it), 24);
   const isVideo = it.type === 'video';
   const dims = it.w && it.h ? `${it.w}×${it.h}` : '';
   const size = fmtSize(it.size);
@@ -245,7 +276,11 @@ function cardHtml(it, idx) {
   <div class="card" data-idx="${idx}">
     <div class="thumb">${thumb}</div>
     <div class="meta">
-      <div class="name" title="${escapeAttr(it.url)}">${escapeHtml(name)}</div>
+      <div class="name">
+        <span class="nametext" title="${escapeAttr(it.url)}">${escapeHtml(name)}</span>
+        <button class="rename" data-act="rename" title="改檔名">✎</button>
+      </div>
+      <div class="path" title="${escapeAttr(pathOf(it))}">${escapeHtml(pathOf(it))}</div>
       <div class="info">
         <span class="tag${isVideo ? ' vid' : ''}">${escapeHtml(tag)}</span>
         ${dims ? `<span>${dims}</span>` : ''}
@@ -361,19 +396,13 @@ function updateFooter() {
 
 // ---------- 下載 ----------
 
-function fileNameFor(it, seq) {
-  const folder = it.type === 'video' ? '動圖下載/影片' : '動圖下載/GIF';
-  return `${folder}/${baseNameOf(it)}_${seq}${extOf(it)}`;
-}
-
 async function downloadItem(it) {
   if (state.busy) return;
   state.busy = true;
   $('downloadAll').disabled = true;
 
   try {
-    const seq = ++state.seq;
-    const filename = fileNameFor(it, seq);
+    const filename = downloadPathOf(it);
     let res;
 
     if (it.kind === 'blob') {
@@ -385,16 +414,16 @@ async function downloadItem(it) {
       );
       if (!conv || !conv.ok) throw new Error(conv && conv.error ? conv.error : '無法讀取 blob 內容');
       res = await chrome.runtime.sendMessage({
-        type: 'downloadData', dataUrl: conv.dataUrl, filename, url: it.url, mediaType: it.type, index: seq
+        type: 'downloadData', dataUrl: conv.dataUrl, filename, url: it.url, mediaType: it.type
       });
     } else {
       res = await chrome.runtime.sendMessage({
-        type: 'download', url: it.url, filename, mediaType: it.type, index: seq
+        type: 'download', url: it.url, filename, mediaType: it.type
       });
     }
 
     if (!res || !res.ok) throw new Error(res && res.error ? res.error : '下載失敗');
-    toast('已開始下載 ' + filename.split('/').pop());
+    toast('開始下載：' + pathOf(it));
   } catch (e) {
     toast('下載失敗：' + (e && e.message ? e.message : e), true);
   } finally {
@@ -411,6 +440,54 @@ async function downloadAll() {
     await downloadItem(it);
     await new Promise((r) => setTimeout(r, 200));
   }
+}
+
+// ---------- 改檔名 ----------
+
+function renderNameCell(card, it) {
+  const nameEl = card.querySelector('.name');
+  if (!nameEl) return;
+  nameEl.innerHTML = `
+    <span class="nametext" title="${escapeAttr(it.url)}">${escapeHtml(shorten(displayNameOf(it), 24))}</span>
+    <button class="rename" data-act="rename" title="改檔名">✎</button>`;
+  const p = card.querySelector('.path');
+  if (p) {
+    p.textContent = pathOf(it);
+    p.title = pathOf(it);
+  }
+}
+
+function startRename(card, it) {
+  if (!card || card.classList.contains('editing')) return;
+  const nameEl = card.querySelector('.name');
+  if (!nameEl) return;
+
+  const cur = displayNameOf(it);
+  card.classList.add('editing');
+  nameEl.innerHTML = `<input class="rename-input" type="text" maxlength="80" spellcheck="false" value="${escapeAttr(cur)}">`;
+  const inp = nameEl.querySelector('input');
+  inp.focus();
+  inp.select();
+
+  let done = false;
+  const commit = (save) => {
+    if (done) return;
+    done = true;
+    card.classList.remove('editing');
+    if (save) {
+      const v = cleanName(inp.value);
+      if (v && v !== baseNameOf(it)) it.customName = v;
+      else delete it.customName;
+    }
+    renderNameCell(card, it);
+    if (save) toast('檔名改為：' + displayNameOf(it) + extOf(it));
+  };
+
+  inp.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); commit(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); commit(false); }
+  });
+  inp.addEventListener('blur', () => commit(true));
 }
 
 async function copyText(text) {
@@ -434,11 +511,13 @@ async function copyText(text) {
 $('list').addEventListener('click', (ev) => {
   const btn = ev.target.closest('button[data-act]');
   if (!btn) return;
-  const it = state.view[Number(btn.dataset.idx)];
+  const card = btn.closest('.card');
+  const it = card ? state.view[Number(card.dataset.idx)] : null;
   if (!it) return;
 
   const act = btn.dataset.act;
   if (act === 'dl') downloadItem(it);
+  else if (act === 'rename') startRename(card, it);
   else if (act === 'open') chrome.runtime.sendMessage({ type: 'openInTab', url: it.url });
   else if (act === 'copy') {
     copyText(it.url).then((ok) => toast(ok ? '已複製連結' : '複製失敗', !ok));
